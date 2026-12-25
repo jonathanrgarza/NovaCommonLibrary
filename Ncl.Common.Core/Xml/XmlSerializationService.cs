@@ -743,11 +743,9 @@ namespace Ncl.Common.Core.Xml
             {
                 Guard.AgainstNullOrWhiteSpaceArgument(nameof(path), path);
 
-                XmlWriterSettings xmlSettings = GetXmlWriterSettings();
-                using (var xmlWriter = XmlWriter.Create(path, xmlSettings))
-                {
-                    return TryWriteObject(xmlWriter, obj, out exception, settings);
-                }
+                return TryWriteFile(path,
+                    (XmlWriter xmlWriter, out Exception ex) => TryWriteObject(xmlWriter, obj, out ex, settings),
+                    out exception);
             }
             catch (Exception e)
             {
@@ -808,11 +806,9 @@ namespace Ncl.Common.Core.Xml
             {
                 Guard.AgainstNullOrWhiteSpaceArgument(nameof(path), path);
 
-                XmlWriterSettings xmlSettings = GetXmlWriterSettings();
-                using (var xmlWriter = XmlWriter.Create(path, xmlSettings))
-                {
-                    return TryWriteObject(xmlWriter, obj, type, out exception, settings);
-                }
+                return TryWriteFile(path,
+                    (XmlWriter xmlWriter, out Exception ex) => TryWriteObject(xmlWriter, obj, type, out ex, settings),
+                    out exception);
             }
             catch (Exception e)
             {
@@ -1803,11 +1799,9 @@ namespace Ncl.Common.Core.Xml
             {
                 Guard.AgainstNullOrWhiteSpaceArgument(nameof(path), path);
 
-                XmlWriterSettings xmlSettings = GetXmlWriterSettings();
-                using (var xmlWriter = XmlWriter.Create(path, xmlSettings))
-                {
-                    return TrySerialize(xmlWriter, obj, out exception);
-                }
+                return TryWriteFile(path,
+                    (XmlWriter xmlWriter, out Exception ex) => TrySerialize(xmlWriter, obj, out ex),
+                    out exception);
             }
             catch (Exception e)
             {
@@ -1838,11 +1832,9 @@ namespace Ncl.Common.Core.Xml
             {
                 Guard.AgainstNullOrWhiteSpaceArgument(nameof(path), path);
 
-                XmlWriterSettings xmlSettings = GetXmlWriterSettings();
-                using (var xmlWriter = XmlWriter.Create(path, xmlSettings))
-                {
-                    return TrySerialize(xmlWriter, obj, type, out exception);
-                }
+                return TryWriteFile(path,
+                    (XmlWriter xmlWriter, out Exception ex) => TrySerialize(xmlWriter, obj, type, out ex),
+                    out exception);
             }
             catch (Exception e)
             {
@@ -2172,6 +2164,65 @@ namespace Ncl.Common.Core.Xml
                 Indent = true
             };
         }
+
+        /// <summary>
+        ///     Writes to a temporary file and only replaces the file at the given path once writing has succeeded.
+        /// </summary>
+        private bool TryWriteFile(string path, XmlWriteAction write, out Exception exception)
+        {
+            // Must be in the same directory, as a file can't be atomically replaced across volumes
+            string directory = Path.GetDirectoryName(path) ?? string.Empty;
+            string tempPath = Path.Combine(directory, Path.GetRandomFileName());
+
+            try
+            {
+                using (var xmlWriter = XmlWriter.Create(tempPath, GetXmlWriterSettings()))
+                {
+                    if (!write(xmlWriter, out exception))
+                        return false;
+                }
+
+                if (File.Exists(path))
+                    ReplaceFile(tempPath, path, Path.Combine(directory, Path.GetRandomFileName()));
+                else
+                    File.Move(tempPath, path);
+
+                return true;
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
+            }
+        }
+
+        /// <summary>
+        ///     Replaces a file, keeping the original if that fails.
+        /// </summary>
+        private static void ReplaceFile(string sourcePath, string path, string backupPath)
+        {
+            try
+            {
+                // Without a backup, Windows can fail after it has already removed the original
+                File.Replace(sourcePath, path, backupPath);
+            }
+            catch when (!File.Exists(path) && File.Exists(backupPath))
+            {
+                File.Move(backupPath, path);
+                throw;
+            }
+
+            try
+            {
+                File.Delete(backupPath);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // The new file is in place, so a leftover backup must not be reported as a failed write
+            }
+        }
+
+        private delegate bool XmlWriteAction(XmlWriter writer, out Exception exception);
 
         /// <summary>
         ///     Gets the default data contract settings for a given known types enumerable.

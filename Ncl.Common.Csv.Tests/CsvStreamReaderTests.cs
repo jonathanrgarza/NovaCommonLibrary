@@ -1863,6 +1863,25 @@ namespace Ncl.Common.Csv.Tests
             Assert.Equal(1, actual);
         }
 
+        [Theory]
+        [InlineData("a,b,", 3)]
+        [InlineData("a,,c\r\n", 3)]
+        [InlineData(",\r\n,", 4)]
+        public async Task FieldsRead_WithEmptyFields_ShouldCountAllFields(string content, long expected)
+        {
+            // Arrange
+            using CsvStreamReader csvStream = GetDefaultInstance(content);
+            using CsvStreamReader asyncCsvStream = GetDefaultInstance(content);
+
+            // Act
+            csvStream.ReadToEnd();
+            await asyncCsvStream.ReadToEndAsync();
+
+            // Assert
+            Assert.Equal(expected, csvStream.FieldsRead);
+            Assert.Equal(expected, asyncCsvStream.FieldsRead);
+        }
+
         [Fact]
         public void FieldsRead_WithReadsPastRowEnd_ShouldReturnTwo()
         {
@@ -2990,6 +3009,107 @@ namespace Ncl.Common.Csv.Tests
 
             // Assert
             await Assert.ThrowsAsync<InvalidOperationException>(TestCode);
+        }
+
+        public static TheoryData<string, string[][]> TrailingEmptyFieldData => new()
+        {
+            { "a,b,", new[] { new[] { "a", "b", "" } } },
+            { "a,b,\r\n", new[] { new[] { "a", "b", "" } } },
+            { "a,b,\r\nc,d,e", new[] { new[] { "a", "b", "" }, new[] { "c", "d", "e" } } },
+            { ",", new[] { new[] { "", "" } } },
+            { ",\r\n", new[] { new[] { "", "" } } },
+            { "a,,", new[] { new[] { "a", "", "" } } },
+            { "\"a\",", new[] { new[] { "a", "" } } },
+            { "a,\"\"", new[] { new[] { "a", "" } } },
+            { "a,,c\r\n", new[] { new[] { "a", "", "c" } } },
+            { "a\r\n\r\nb", new[] { new[] { "a" }, new[] { "" }, new[] { "b" } } }
+        };
+
+        [Theory]
+        [MemberData(nameof(TrailingEmptyFieldData))]
+        public void ReadToEnd_WithEmptyFields_ShouldKeepAllFields(string content, string[][] expected)
+        {
+            // Arrange
+            using CsvStreamReader csvStream = GetDefaultInstance(content);
+
+            // Act
+            string[][] actual = csvStream.ReadToEnd();
+
+            // Assert
+            Assert.Equal(expected, actual);
+        }
+
+        [Theory]
+        [MemberData(nameof(TrailingEmptyFieldData))]
+        public async Task ReadToEndAsync_WithEmptyFields_ShouldKeepAllFields(string content, string[][] expected)
+        {
+            // Arrange
+            using CsvStreamReader csvStream = GetDefaultInstance(content);
+
+            // Act
+            string[][] actual = await csvStream.ReadToEndAsync();
+
+            // Assert
+            Assert.Equal(expected, actual);
+        }
+
+        [Fact]
+        public void EndOfStream_WithTrailingEmptyFieldUnread_ShouldReturnFalse()
+        {
+            // Arrange
+            using CsvStreamReader csvStream = GetDefaultInstance("a,");
+            csvStream.ReadField();
+
+            // Act & Assert
+            Assert.False(csvStream.EndOfStream);
+            Assert.Equal(string.Empty, csvStream.ReadField());
+            Assert.Equal(2, csvStream.FieldPosition);
+            Assert.True(csvStream.EndOfStream);
+            Assert.Null(csvStream.ReadField());
+        }
+
+        [Fact]
+        public async Task GetEndOfStreamAsync_WithTrailingEmptyFieldUnread_ShouldReturnFalse()
+        {
+            // Arrange
+            using CsvStreamReader csvStream = GetDefaultInstance("a,");
+            await csvStream.ReadFieldAsync();
+
+            // Act & Assert
+            Assert.False(await csvStream.GetEndOfStreamAsync());
+            Assert.Equal(string.Empty, await csvStream.ReadFieldAsync());
+            Assert.Equal(2, csvStream.FieldPosition);
+            Assert.True(await csvStream.GetEndOfStreamAsync());
+            Assert.Null(await csvStream.ReadFieldAsync());
+        }
+
+        [Fact]
+        public void MaxFieldCount_WithTrailingEmptyField_ShouldIncludeEmptyField()
+        {
+            // Arrange
+            using CsvStreamReader csvStream = GetDefaultInstance("a,b,\r\n");
+
+            // Act
+            csvStream.ReadRow();
+
+            // Assert
+            Assert.Equal(3, csvStream.MaxFieldCount);
+        }
+
+        [Fact]
+        public void ResetStreamPosition_WithTrailingEmptyFieldUnread_ShouldRestartCleanly()
+        {
+            // Arrange
+            using CsvStreamReader csvStream = GetDefaultInstance("\r\na,");
+            csvStream.ReadRow();
+            csvStream.ReadField();
+
+            // Act
+            csvStream.ResetStreamPosition();
+            csvStream.ReadField();
+
+            // Assert
+            Assert.Equal(0, csvStream.MaxFieldCount);
         }
 
         //Utility functions

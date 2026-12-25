@@ -50,8 +50,9 @@ namespace Ncl.Common.Core.Preferences
 
             UpdatePreferenceSaveLocation(prefType, directoryPath, true);
 
-            if (!invalidateCachedPreferences)
+            if (invalidateCachedPreferences)
             {
+                _preferences.Remove(prefType);
                 return;
             }
 
@@ -64,12 +65,16 @@ namespace Ncl.Common.Core.Preferences
         {
             var prefType = typeof(T);
 
-            if (filePath.EndsWith(".xml", StringComparison.InvariantCultureIgnoreCase)) filePath += ".xml";
+            if (filePath != null && !filePath.EndsWith(".xml", StringComparison.InvariantCultureIgnoreCase))
+            {
+                filePath += ".xml";
+            }
 
             UpdatePreferenceSaveLocation(prefType, filePath, false);
 
-            if (!invalidateCachedPreferences)
+            if (invalidateCachedPreferences)
             {
+                _preferences.Remove(prefType);
                 return;
             }
 
@@ -137,7 +142,7 @@ namespace Ncl.Common.Core.Preferences
 
                 foreach (string xmlFile in xmlFiles)
                 {
-                    string fileName = Path.GetFileNameWithoutExtension(xmlFile);
+                    string fileName = Path.GetFileName(xmlFile);
 
                     if (!name.Equals(fileName, StringComparison.InvariantCultureIgnoreCase))
                     {
@@ -612,7 +617,14 @@ namespace Ncl.Common.Core.Preferences
                 return;
             }
 
+            bool wasDirty = currentSaveInfo.IsDirty;
             currentSaveInfo.SavePath = filePath;
+
+            // An unchanged preference must not overwrite a file that already exists at the new location
+            if (!wasDirty && File.Exists(filePath))
+            {
+                currentSaveInfo.IsDirty = false;
+            }
         }
 
         /// <summary>
