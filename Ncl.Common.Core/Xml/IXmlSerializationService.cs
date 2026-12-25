@@ -1275,7 +1275,10 @@ namespace Ncl.Common.Core.Xml
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
         /// <typeparam name="T">The type of the object being serialized.</typeparam>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="knownTypes">
         /// An <see cref="IEnumerable{T}"/> of <see cref="Type"/> that contains the known types
@@ -1318,7 +1321,10 @@ namespace Ncl.Common.Core.Xml
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
         /// <typeparam name="T">The type of the object being serialized.</typeparam>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="settings">
         /// The serializer settings. Default: <see langword="null"/> for default settings.
@@ -1359,7 +1365,10 @@ namespace Ncl.Common.Core.Xml
         /// Writes an object to a file, specified by the <paramref name="path"/>,
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="type">The type for the object being serialized.</param>
         /// <param name="knownTypes">
@@ -1403,7 +1412,10 @@ namespace Ncl.Common.Core.Xml
         /// Writes an object to a file, specified by the <paramref name="path"/>,
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="type">The type for the object being serialized.</param>
         /// <param name="settings">
@@ -1771,7 +1783,10 @@ namespace Ncl.Common.Core.Xml
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
         /// <typeparam name="T">The type of the object being serialized.</typeparam>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="knownTypes">
         /// An <see cref="IEnumerable{T}"/> of <see cref="Type"/> that contains the known types
@@ -1788,7 +1803,10 @@ namespace Ncl.Common.Core.Xml
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
         /// <typeparam name="T">The type of the object being serialized.</typeparam>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="settings">
         /// The serializer settings. Default: <see langword="null"/> for default settings.
@@ -1804,7 +1822,10 @@ namespace Ncl.Common.Core.Xml
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
         /// <typeparam name="T">The type of the object being serialized.</typeparam>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="exception">Out: The exception that occurred when serialization failed.</param>
         /// <param name="knownTypes">
@@ -1823,7 +1844,10 @@ namespace Ncl.Common.Core.Xml
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
         /// <typeparam name="T">The type of the object being serialized.</typeparam>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="exception">Out: The exception that occurred when serialization failed.</param>
         /// <param name="settings">
@@ -1840,7 +1864,10 @@ namespace Ncl.Common.Core.Xml
         /// Tries to write an object to a file, specified by the <paramref name="path"/>,
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="type">The type for the object being serialized.</param>
         /// <param name="knownTypes">
@@ -1858,7 +1885,10 @@ namespace Ncl.Common.Core.Xml
         /// Tries to write an object to a file, specified by the <paramref name="path"/>,
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="type">The type for the object being serialized.</param>
         /// <param name="settings">
@@ -1875,7 +1905,10 @@ namespace Ncl.Common.Core.Xml
         /// Tries to write an object to a file, specified by the <paramref name="path"/>,
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="type">The type for the object being serialized.</param>
         /// <param name="exception">Out: The exception that occurred when serialization failed.</param>
@@ -1894,7 +1927,10 @@ namespace Ncl.Common.Core.Xml
         /// Tries to write an object to a file, specified by the <paramref name="path"/>,
         /// using <see cref="DataContractSerializer"/>.
         /// </summary>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="type">The type for the object being serialized.</param>
         /// <param name="exception">Out: The exception that occurred when serialization failed.</param>
@@ -3017,7 +3053,10 @@ namespace Ncl.Common.Core.Xml
         /// using <see cref="XmlSerializer"/>.
         /// </summary>
         /// <typeparam name="T">The type of the object being serialized.</typeparam>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <exception cref="ArgumentException">
         /// <paramref name="path"/> is <see langword="null"/>, empty or white space,
@@ -3054,7 +3093,10 @@ namespace Ncl.Common.Core.Xml
         /// Serializes an object to a file, specified by the <paramref name="path"/>,
         /// using <see cref="XmlSerializer"/>.
         /// </summary>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="type">The type for the object being serialized.</param>
         /// <exception cref="ArgumentException">
@@ -3225,7 +3267,10 @@ namespace Ncl.Common.Core.Xml
         /// using <see cref="XmlSerializer"/>.
         /// </summary>
         /// <typeparam name="T">The type of the object being serialized.</typeparam>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <returns>
         /// <see langword="true"/> if the serialization was successful,
@@ -3238,7 +3283,10 @@ namespace Ncl.Common.Core.Xml
         /// using <see cref="XmlSerializer"/>.
         /// </summary>
         /// <typeparam name="T">The type of the object being serialized.</typeparam>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="exception">Out: The exception that occurred when serialization failed.</param>
         /// <returns>
@@ -3251,7 +3299,10 @@ namespace Ncl.Common.Core.Xml
         /// Tries to serialize an object to a file, specified by the <paramref name="path"/>,
         /// using <see cref="XmlSerializer"/>.
         /// </summary>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="type">The type for the object being serialized.</param>
         /// <returns>
@@ -3264,7 +3315,10 @@ namespace Ncl.Common.Core.Xml
         /// Tries to serialize an object to a file, specified by the <paramref name="path"/>,
         /// using <see cref="XmlSerializer"/>.
         /// </summary>
-        /// <param name="path">The file path.</param>
+        /// <param name="path">
+        /// The file path. An existing file is replaced, which fails while another program has it open
+        /// without sharing delete access.
+        /// </param>
         /// <param name="obj">The object being serialized.</param>
         /// <param name="type">The type for the object being serialized.</param>
         /// <param name="exception">Out: The exception that occurred when serialization failed.</param>

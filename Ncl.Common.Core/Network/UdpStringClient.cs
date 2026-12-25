@@ -4,9 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Timers;
 using Ncl.Common.Core.Utilities;
-using Timer = System.Timers.Timer;
 
 namespace Ncl.Common.Core.Network
 {
@@ -15,7 +13,13 @@ namespace Ncl.Common.Core.Network
     /// </summary>
     public class UdpStringClient : IDisposable
     {
+        private readonly SemaphoreSlim _receiveLock = new SemaphoreSlim(1, 1);
+
         private Encoding _encoding = Encoding.UTF8;
+
+        // A socket receive can't be cancelled without closing the socket, so a cancelled receive is left
+        // pending for the next caller. Only changed while holding the receive lock.
+        private PendingReceive _pendingReceive;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UdpStringClient"/> class with the specified port.
@@ -125,7 +129,13 @@ namespace Ncl.Common.Core.Network
             get
             {
                 Guard.AgainstDisposed(IsDisposed);
-                return UdpClient.Available;
+
+                // The pending receive may already have taken a message from the socket
+                var pending = _pendingReceive;
+                int pendingBytes = pending?.Client == UdpClient && pending.Task.Status == TaskStatus.RanToCompletion
+                    ? pending.Task.Result.Buffer.Length
+                    : 0;
+                return pendingBytes + UdpClient.Available;
             }
         }
 
@@ -184,36 +194,12 @@ namespace Ncl.Common.Core.Network
             Guard.AgainstDisposed(IsDisposed);
 
             byte[] messageBytes = Encoding.GetBytes(message);
-            using (var cts = CancellationTokenSource.CreateLinkedTokenSource(token))
+            return await RunAsync(async operationToken =>
             {
-                Timer timer = null;
-                if (timeout > 0)
-                {
-                    timer = new Timer(timeout)
-                    {
-                        AutoReset = false
-                    };
-                    timer.Elapsed += OnTimeout;
-                }
-
-                cts.Token.Register(CancelUdpOperation);
-
-                try
-                {
-                    timer?.Start();
-                    int bytesSent = await UdpClient.SendAsync(messageBytes, messageBytes.Length, RemoteAddress)
-                        .ConfigureAwait(false);
-                    timer?.Stop();
-                    return bytesSent;
-                }
-                catch (ObjectDisposedException)
-                {
-                    if (!cts.IsCancellationRequested)
-                        throw new TimeoutException();
-
-                    throw new OperationCanceledException(cts.Token);
-                }
-            }
+                var send = UdpClient.SendAsync(messageBytes, messageBytes.Length, RemoteAddress);
+                await WaitAsync(send, operationToken).ConfigureAwait(false);
+                return await send.ConfigureAwait(false);
+            }, token, timeout).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -225,8 +211,7 @@ namespace Ncl.Common.Core.Network
         {
             Guard.AgainstDisposed(IsDisposed);
 
-            var result = await UdpClient.ReceiveAsync().ConfigureAwait(false);
-            return Encoding.GetString(result.Buffer);
+            return await ReceiveCoreAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -243,43 +228,23 @@ namespace Ncl.Common.Core.Network
         {
             Guard.AgainstDisposed(IsDisposed);
 
-            using (var cts = CancellationTokenSource.CreateLinkedTokenSource(token))
-            {
-                Timer timer = null;
-                if (timeout > 0)
-                {
-                    timer = new Timer(timeout)
-                    {
-                        AutoReset = false
-                    };
-                    timer.Elapsed += OnTimeout;
-                }
-
-                cts.Token.Register(CancelUdpOperation);
-
-                try
-                {
-                    timer?.Start();
-                    var result = await UdpClient.ReceiveAsync().ConfigureAwait(false);
-                    timer?.Stop();
-                    return Encoding.GetString(result.Buffer);
-                }
-                catch (ObjectDisposedException)
-                {
-                    if (!cts.IsCancellationRequested)
-                        throw new TimeoutException();
-
-                    throw new OperationCanceledException(cts.Token);
-                }
-            }
+            return await RunAsync(ReceiveCoreAsync, token, timeout).ConfigureAwait(false);
         }
 
         /// <summary>
         /// Sends a string message asynchronously to the remote endpoint and receives a response.
         /// </summary>
+        /// <remarks>
+        /// Returns the next message received, which isn't matched to the request. After a timeout or cancellation, a late
+        /// response can be returned by a later call. <see cref="ReconnectClient()"/> discards responses that have already
+        /// arrived; include an identifier in the messages when responses must be matched to requests.
+        /// </remarks>
         /// <param name="message">The string message to send.</param>
         /// <param name="token">The cancellation token to cancel the operation.</param>
-        /// <param name="timeout">The timeout value in milliseconds. Use <see cref="Timeout.Infinite"/> for no timeout.</param>
+        /// <param name="timeout">
+        /// The timeout value in milliseconds, applied to the send and the receive separately.
+        /// Use <see cref="Timeout.Infinite"/> for no timeout.
+        /// </param>
         /// <returns>A task representing the asynchronous operation. The task result represents the received string message.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
         /// <exception cref="ObjectDisposedException">The instance is disposed.</exception>
@@ -291,67 +256,80 @@ namespace Ncl.Common.Core.Network
             Guard.AgainstNullArgument(nameof(message), message);
             Guard.AgainstDisposed(IsDisposed);
 
+            await SendAsync(message, token, timeout).ConfigureAwait(false);
+            return await ReceiveAsync(token, timeout).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Runs an operation, translating its cancellation into a timeout when the token wasn't the cause.
+        /// </summary>
+        private static async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken token,
+            int timeout)
+        {
             token.ThrowIfCancellationRequested();
 
             using (var cts = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
-                Timer timer = null;
                 if (timeout > 0)
-                {
-                    timer = new Timer(timeout)
-                    {
-                        AutoReset = false
-                    };
-                    timer.Elapsed += OnTimeout;
-                }
-
-                cts.Token.Register(CancelUdpOperation);
+                    cts.CancelAfter(timeout);
 
                 try
                 {
-                    byte[] messageBytes = Encoding.GetBytes(message);
-                    timer?.Start();
-                    await UdpClient.SendAsync(messageBytes, messageBytes.Length, RemoteAddress).ConfigureAwait(false);
-                    timer?.Stop();
-
-                    token.ThrowIfCancellationRequested();
-
-                    timer?.Start();
-                    var result = await UdpClient.ReceiveAsync().ConfigureAwait(false);
-                    timer?.Stop();
-                    return Encoding.GetString(result.Buffer);
+                    return await operation(cts.Token).ConfigureAwait(false);
                 }
-                catch (ObjectDisposedException)
+                catch (OperationCanceledException) when (cts.IsCancellationRequested)
                 {
-                    if (!cts.IsCancellationRequested)
-                        throw new TimeoutException();
-
-                    throw new OperationCanceledException(cts.Token);
+                    token.ThrowIfCancellationRequested();
+                    throw new TimeoutException();
                 }
             }
         }
 
         /// <summary>
-        /// Event handler for the timeout event.
+        /// Waits for a task to complete, without observing its result, or for the token to be cancelled.
         /// </summary>
-        /// <param name="sender">The timer instance.</param>
-        /// <param name="e">The timer event arguments.</param>
-        protected void OnTimeout(object sender, ElapsedEventArgs e)
+        private static async Task WaitAsync(Task task, CancellationToken token)
         {
-            (sender as Timer)?.Stop();
-            CancelUdpOperation();
+            var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (token.Register(() => cancelled.TrySetResult(true)))
+            {
+                if (await Task.WhenAny(task, cancelled.Task).ConfigureAwait(false) != task)
+                    throw new OperationCanceledException(token);
+            }
         }
 
         /// <summary>
-        /// Cancels the UDP operation by closing the UDP client and creating a new instance.
+        /// Receives the next message. Concurrent callers wait their turn, so there is only ever one socket receive.
         /// </summary>
-        protected void CancelUdpOperation()
+        private async Task<string> ReceiveCoreAsync(CancellationToken token)
         {
-            ReconnectClient();
+            var client = UdpClient;
+            await _receiveLock.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                // A receive from before a reconnect must not take a message from the new socket
+                if (client != UdpClient)
+                    throw new ObjectDisposedException(nameof(UdpClient), "The client was reconnected.");
+
+                if (_pendingReceive?.Client != client)
+                    _pendingReceive = new PendingReceive(client, client.ReceiveAsync());
+
+                var receive = _pendingReceive.Task;
+                await WaitAsync(receive, token).ConfigureAwait(false);
+
+                _pendingReceive = null;
+                var result = await receive.ConfigureAwait(false);
+                return Encoding.GetString(result.Buffer);
+            }
+            finally
+            {
+                _receiveLock.Release();
+            }
         }
 
         /// <summary>
         /// Reconnects the UDP client by closing the current client and creating a new instance.
+        /// Any receive that is still waiting fails.
         /// </summary>
         public void ReconnectClient()
         {
@@ -361,12 +339,13 @@ namespace Ncl.Common.Core.Network
 
         /// <summary>
         /// Reconnects the UDP client by closing the current client and creating a new instance.
+        /// Any receive that is still waiting fails.
         /// </summary>
         /// <param name="port">A new port to use.</param>
         public void ReconnectClient(int port)
         {
             UdpClient.Close();
-            UdpClient = new UdpClient(Port);
+            UdpClient = new UdpClient(port);
             Port = port;
         }
 
@@ -386,6 +365,19 @@ namespace Ncl.Common.Core.Network
             }
 
             IsDisposed = true;
+        }
+
+        private sealed class PendingReceive
+        {
+            public PendingReceive(UdpClient client, Task<UdpReceiveResult> task)
+            {
+                Client = client;
+                Task = task;
+            }
+
+            public UdpClient Client { get; }
+
+            public Task<UdpReceiveResult> Task { get; }
         }
     }
 }

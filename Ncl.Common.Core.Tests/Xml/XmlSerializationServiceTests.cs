@@ -13,6 +13,102 @@ namespace Ncl.Common.Core.Tests.Xml
     {
         public const string DefaultIdValue = "test_id"; //Do not change value without updating XML string constants
 
+        public static TheoryData<string> FileWriteMethods => new()
+        {
+            "WriteObjectGeneric", "WriteObjectTyped", "SerializeGeneric", "SerializeTyped"
+        };
+
+        [Theory]
+        [MemberData(nameof(FileWriteMethods))]
+        public void WriteToPath_WhenSerializationFails_ShouldKeepExistingFile(string method)
+        {
+            // Arrange
+            string directory = Directory.CreateTempSubdirectory().FullName;
+            try
+            {
+                string path = Path.Combine(directory, "data.xml");
+                File.WriteAllText(path, "original");
+
+                // Act
+                bool actual = TryWriteToPath(method, path, new ThrowingStub(), out Exception exception);
+
+                // Assert
+                Assert.False(actual);
+                Assert.NotNull(exception);
+                Assert.Equal("original", File.ReadAllText(path));
+                Assert.Equal(path, Assert.Single(Directory.GetFiles(directory)));
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(FileWriteMethods))]
+        public void WriteToPath_WithNewAndExistingFile_ShouldWriteContent(string method)
+        {
+            AssertWritesNewAndExistingFile(method, "data.xml");
+        }
+
+        [Theory]
+        [MemberData(nameof(FileWriteMethods))]
+        public void WriteToPath_WithLongFileName_ShouldWriteContent(string method)
+        {
+            // Most file systems limit a file name to 255 characters
+            AssertWritesNewAndExistingFile(method, new string('a', 251) + ".xml");
+        }
+
+        private void AssertWritesNewAndExistingFile(string method, string fileName)
+        {
+            // Arrange
+            string directory = Directory.CreateTempSubdirectory().FullName;
+            try
+            {
+                string path = Path.Combine(directory, fileName);
+
+                foreach (string id in new[] { "first", "second" })
+                {
+                    // Act
+                    bool actual = TryWriteToPath(method, path, new XmlSerializerStub { Id = id }, out Exception exception);
+
+                    // Assert
+                    Assert.True(actual);
+                    Assert.Null(exception);
+                    Assert.Contains($">{id}<", File.ReadAllText(path));
+                    Assert.Equal(path, Assert.Single(Directory.GetFiles(directory)));
+                }
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        private bool TryWriteToPath<T>(string method, string path, T obj, out Exception exception)
+        {
+            XmlSerializationService instance = GetInstance();
+            return method switch
+            {
+                "WriteObjectGeneric" => instance.TryWriteObject(path, obj, out exception),
+                "WriteObjectTyped" => instance.TryWriteObject(path, obj, typeof(T), out exception),
+                "SerializeGeneric" => instance.TrySerialize(path, obj, out exception),
+                "SerializeTyped" => instance.TrySerialize(path, obj, typeof(T), out exception),
+                _ => throw new ArgumentOutOfRangeException(nameof(method))
+            };
+        }
+
+        public class ThrowingStub
+        {
+            public string First { get; set; } = "partial";
+
+            public string Second
+            {
+                get => throw new InvalidOperationException();
+                set { }
+            }
+        }
+
         [Fact]
         public void WriteObject_WithDefaultInstance_ShouldWriteXmlContentToStream()
         {

@@ -97,6 +97,9 @@ namespace Ncl.Common.Csv
         /// </summary>
         protected char? _previousCharBuffer;
 
+        // A consumed separator means another field follows, even if it is empty and the row or stream ends
+        private bool _afterSeparator;
+
         private IFormatProvider _formatProvider;
 
         private bool _isDisposed;
@@ -322,7 +325,7 @@ namespace Ncl.Common.Csv
                 GuardAgainstObjectDisposed();
                 GuardAgainstAlreadyRunningAsyncTask();
 
-                return Peek() == null;
+                return !_afterSeparator && Peek() == null;
             }
         }
 
@@ -1209,6 +1212,7 @@ namespace Ncl.Common.Csv
             _bufferLength = 0;
             _bufferPosition = 0;
             _previousCharBuffer = null;
+            _afterSeparator = false;
 
             if (!(_stream is StreamReader streamReader))
                 return;
@@ -1230,7 +1234,17 @@ namespace Ncl.Common.Csv
             GuardAgainstObjectDisposed();
             GuardAgainstAlreadyRunningAsyncTask();
 
-            //Check if we are at the end of a row already (means empty row)
+            bool afterSeparator = _afterSeparator;
+            _afterSeparator = false;
+
+            //Must be counted before the row can end, as that updates the max field count
+            if (afterSeparator)
+            {
+                FieldPosition++;
+                FieldsRead++;
+            }
+
+            //Check if we are at the end of a row already (means empty row or empty last field)
             if (CheckForEndRow())
             {
                 return new FieldReadResult(string.Empty, true);
@@ -1241,14 +1255,20 @@ namespace Ncl.Common.Csv
 
             //Check for EOF
             if (nextCharBuffer == null)
-                return null;
+                return afterSeparator ? new FieldReadResult(string.Empty, false) : null;
+
+            if (!afterSeparator)
+            {
+                FieldPosition++;
+                FieldsRead++;
+            }
 
             char separator = Separator;
 
             //Check if an empty field
             if (nextCharBuffer.Value == separator)
             {
-                FieldPosition++;
+                _afterSeparator = true;
                 return new FieldReadResult(string.Empty, false);
             }
 
@@ -1312,6 +1332,7 @@ namespace Ncl.Common.Csv
                 if (nextChar == separator)
                 {
                     //No need to add character back on the stream/buffer
+                    _afterSeparator = true;
                     break;
                 }
 
@@ -1321,11 +1342,8 @@ namespace Ncl.Common.Csv
                 nextCharBuffer = Read();
             }
 
-            FieldPosition++;
-            FieldsRead++;
-
             //Check if we are at the end of a row
-            bool newLineEncountered = CheckForEndRow();
+            bool newLineEncountered = !_afterSeparator && CheckForEndRow();
             return new FieldReadResult(sb.ToString(), newLineEncountered);
         }
 
@@ -1383,7 +1401,17 @@ namespace Ncl.Common.Csv
         /// </exception>
         protected virtual async Task<FieldReadResult> InternalReadFieldAndCheckAsync()
         {
-            //Check if we are at the end of a row already (means empty row)
+            bool afterSeparator = _afterSeparator;
+            _afterSeparator = false;
+
+            //Must be counted before the row can end, as that updates the max field count
+            if (afterSeparator)
+            {
+                FieldPosition++;
+                FieldsRead++;
+            }
+
+            //Check if we are at the end of a row already (means empty row or empty last field)
             if (await CheckForEndRowAsync().ConfigureAwait(false))
             {
                 return new FieldReadResult(string.Empty, true);
@@ -1394,14 +1422,20 @@ namespace Ncl.Common.Csv
 
             //Check for EOF
             if (nextCharBuffer == null)
-                return null;
+                return afterSeparator ? new FieldReadResult(string.Empty, false) : null;
+
+            if (!afterSeparator)
+            {
+                FieldPosition++;
+                FieldsRead++;
+            }
 
             char separator = Separator;
 
             //Check if an empty field
             if (nextCharBuffer.Value == separator)
             {
-                FieldPosition++;
+                _afterSeparator = true;
                 return new FieldReadResult(string.Empty, false);
             }
 
@@ -1465,6 +1499,7 @@ namespace Ncl.Common.Csv
                 if (nextChar == separator)
                 {
                     //No need to add character back on the stream/buffer
+                    _afterSeparator = true;
                     break;
                 }
 
@@ -1474,11 +1509,8 @@ namespace Ncl.Common.Csv
                 nextCharBuffer = await ReadAsync().ConfigureAwait(false);
             }
 
-            FieldPosition++;
-            FieldsRead++;
-
             //Check if we are at the end of a row
-            bool newLineEncountered = await CheckForEndRowAsync().ConfigureAwait(false);
+            bool newLineEncountered = !_afterSeparator && await CheckForEndRowAsync().ConfigureAwait(false);
             return new FieldReadResult(sb.ToString(), newLineEncountered);
         }
 
@@ -1736,7 +1768,7 @@ namespace Ncl.Common.Csv
         protected async Task<bool> InternalGetEndOfStreamAsync()
         {
             char? result = await PeekAsync().ConfigureAwait(false);
-            return result == null;
+            return !_afterSeparator && result == null;
         }
 
         /// <summary>

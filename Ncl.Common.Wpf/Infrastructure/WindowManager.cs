@@ -123,18 +123,41 @@ public class WindowManager : IWindowManager
             window.Owner = ActiveWindow;
         }
 
-        _openWindows.Add(window);
+        var previousActiveWindow = ActiveWindow;
+        var previousMainWindow = MainWindow;
+        bool added = _openWindows.Add(window);
         _openDialogs.Push(window);
 
-        ActiveWindow = window;
-        MainWindow ??= window;
+        try
+        {
+            ActiveWindow = window;
+            MainWindow ??= window;
 
-        bool? result = window.ShowDialog();
-        // The OnWindowActivated will already have fired for the parent window, no need to remove ActiveWindow
-        _openWindows.Remove(window);
-        _openDialogs.Pop();
+            return window.ShowDialog();
+        }
+        finally
+        {
+            // Showing a window that is already open fails, but that window stays open
+            if (added)
+            {
+                _openWindows.Remove(window);
+            }
 
-        return result;
+            _openDialogs.Pop();
+
+            // The OnWindowActivated will usually have fired for the parent window already
+            if (ActiveWindow == window)
+            {
+                ActiveWindow = previousActiveWindow != null && _openWindows.Contains(previousActiveWindow)
+                    ? previousActiveWindow
+                    : null;
+            }
+
+            if (MainWindow == window)
+            {
+                MainWindow = previousMainWindow;
+            }
+        }
     }
 
     /// <inheritdoc/>

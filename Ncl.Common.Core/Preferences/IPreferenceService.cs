@@ -158,6 +158,8 @@ namespace Ncl.Common.Core.Preferences
         /// <param name="directoryPath">The directory path.</param>
         /// <param name="invalidateCachedPreferences">
         ///     Should currently cached preferences of this type be invalidated. Default: <see langword="false" />.
+        ///     Use <see langword="true" /> to load the file at the new path.
+        ///     Otherwise, the cached value is kept, and saving this preference overwrites any file at the new path.
         /// </param>
         void SetPreferenceDirectoryPath<T>(string directoryPath,
             bool invalidateCachedPreferences = false) where T : class, IPreference;
@@ -169,6 +171,8 @@ namespace Ncl.Common.Core.Preferences
         /// <param name="filePath">The file path.</param>
         /// <param name="invalidateCachedPreferences">
         ///     Should currently cached preferences of this type be invalidated. Default: <see langword="false" />.
+        ///     Use <see langword="true" /> to load the file at the new path.
+        ///     Otherwise, the cached value is kept, and saving this preference overwrites any file at the new path.
         /// </param>
         void SetPreferenceFilePath<T>(string filePath,
             bool invalidateCachedPreferences = false) where T : class, IPreference;
